@@ -147,3 +147,30 @@ Expected:
 - **Backend** → Express, streams responses via SSE, persists everything to SQL Server
 - **Database** → `nexus` schema on CLX SQL Server, completely isolated from WMS/Koerber tables
 - **API Key** → Stored server-side in `.env`, never exposed to browser
+
+## Timeclock & Certified Payroll
+
+Employee shift sign-in and certified payroll for federal contracts (Davis-Bacon / WH-347), built on the Next.js app + Neon Postgres.
+
+**How it works:**
+
+1. Two 12-hour crews (day 06:00–18:00, night 18:00–06:00) are seeded in `tc_shifts`.
+2. At shift start/end, each employee gets a one-time link (`/punch/<token>`) valid for **15 minutes**. Generate links from the dashboard (`/timeclock` → Shift Links) or automatically by scheduling `GET /api/timeclock/cron` every 5 minutes (protect with `CRON_SECRET`; deliver via `TIMECLOCK_WEBHOOK_URL` to an SMS/email gateway).
+3. The link opens a mobile page that captures GPS, verifies the employee is inside the job-site geofence, and records a legal attestation before punching in/out. Tokens are stored hashed and are single-use.
+4. Punches pair into daily time entries. Missed punches are flagged and must be corrected (with a required note; original times are preserved for DOL recordkeeping) before the week can be approved.
+5. `/timeclock` → Timesheets & Certified Payroll computes each week per contract: daily ST/OT hours (OT after 40 hrs/week at 1.5× base per CWHSSA), rate + fringe, and gross. **Approve & certify** freezes the week with a sequential payroll number; print the WH-347-format report or export CSV.
+
+**Environment variables:**
+
+| Variable | Purpose |
+|----------|---------|
+| `DATABASE_URL` | Neon Postgres (already required) |
+| `TIMECLOCK_ADMIN_PIN` | Optional — if set, dashboard/admin APIs require this PIN |
+| `CRON_SECRET` | Optional — bearer token required by `/api/timeclock/cron` |
+| `TIMECLOCK_WEBHOOK_URL` | Optional — POST target for auto-generated links (SMS/email gateway) |
+
+**Settings** (in the `settings` table): `tc_timezone` (default `America/New_York`), `tc_week_ending_dow` (default `6` = Saturday), `tc_link_ttl_minutes` (default `15`).
+
+Deploy the schema with `npm run db:deploy` (runs `db/schema.sql` + `db/timeclock-schema.sql`, idempotent).
+
+> Note: this system produces WH-347-format data for review and submission; have your payroll/compliance advisor confirm wage determinations, classifications, and fringe handling for each contract.

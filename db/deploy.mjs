@@ -23,7 +23,10 @@ async function deploy() {
   }
 
   const sql = neon(url);
-  const schema = readFileSync(join(__dirname, "schema.sql"), "utf-8");
+  const schema =
+    readFileSync(join(__dirname, "schema.sql"), "utf-8") +
+    "\n" +
+    readFileSync(join(__dirname, "timeclock-schema.sql"), "utf-8");
 
   console.log("Deploying Nexus schema...");
 
